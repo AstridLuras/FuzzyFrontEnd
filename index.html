@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <title>Treningsdukke – Simulering</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#080b10; --surf:#0f1318; --surf2:#141a22;
+      --border:#1c2433; --text:#dde4ef; --muted:#4a5568;
+      --blue:#38bdf8; --orange:#fb923c; --green:#4ade80;
+      --red:#f87171; --yellow:#fbbf24; --purple:#a78bfa;
+      --mono:'Space Mono',monospace; --sans:'Inter',sans-serif;
+    }
+    body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; padding:20px; }
+    body::before {
+      content:''; position:fixed; inset:0;
+      background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);
+      background-size:48px 48px; opacity:.13; pointer-events:none; z-index:0;
+    }
+    .wrap { position:relative; z-index:1; max-width:980px; margin:0 auto; }
+    header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid var(--border); }
+    header h1 { font-family:var(--mono); font-size:.9rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+    .hbtn { font-family:var(--mono); font-size:.65rem; padding:5px 14px; border-radius:4px; border:1px solid var(--border); background:var(--surf); color:var(--muted); cursor:pointer; text-decoration:none; display:inline-block; transition:all .15s; }
+    .hbtn:hover { border-color:var(--blue); color:var(--blue); }
+    .alarm { display:none; align-items:center; gap:10px; border:1px solid var(--red); background:rgba(248,113,113,.07); border-radius:8px; padding:10px 16px; margin-bottom:20px; font-family:var(--mono); font-size:.8rem; color:var(--red); animation:alarm-pulse .5s ease-in-out infinite alternate; }
+    .alarm.show { display:flex; }
+    @keyframes alarm-pulse { from{border-color:rgba(248,113,113,.3)} to{border-color:var(--red)} }
+    .alarm-dot { width:8px; height:8px; background:var(--red); border-radius:50%; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+    .conn-badge { font-family:var(--mono); font-size:.65rem; padding:4px 10px; border-radius:3px; border:1px solid; letter-spacing:.08em; }
+    .conn-badge.live { border-color:var(--green); color:var(--green); }
+    .conn-badge.wait { border-color:var(--orange); color:var(--orange); animation:blink 1.5s step-end infinite; }
+    .sh { display:flex; align-items:center; gap:12px; margin-bottom:12px; padding:10px 14px; border-radius:8px; border-left:3px solid; }
+    .sh.hall { border-color:var(--blue);   background:rgba(56,189,248,.05); }
+    .sh.pot  { border-color:var(--purple); background:rgba(167,139,250,.05); }
+    .sh-title { font-family:var(--mono); font-size:.78rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+    .sh-desc  { font-size:.7rem; color:var(--muted); margin-top:2px; }
+    .sh-badge { margin-left:auto; font-family:var(--mono); font-size:.6rem; padding:3px 8px; border-radius:3px; border:1px solid; white-space:nowrap; }
+    .sh.hall .sh-badge { border-color:var(--blue);   color:var(--blue); }
+    .sh.pot  .sh-badge { border-color:var(--purple); color:var(--purple); }
+    .hall-grid { display:grid; grid-template-columns:150px 1fr; gap:14px; margin-bottom:28px; }
+    .pot-grid  { display:grid; grid-template-columns:1fr;       gap:14px; margin-bottom:28px; }
+    .panel { background:var(--surf); border:1px solid var(--border); border-radius:10px; padding:16px; }
+    .panel-title { font-size:.66rem; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:12px; }
+    .depth-wrap { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; }
+    .depth-track { width:44px; height:220px; background:var(--surf2); border-radius:22px; position:relative; overflow:hidden; border:1px solid var(--border); }
+    .depth-fill-inn { position:absolute; bottom:50%; left:0; right:0; transition:height .08s,background .2s; }
+    .depth-fill-ut  { position:absolute; top:50%;    left:0; right:0; background:#a78bfa; transition:height .08s; }
+    .depth-zero     { position:absolute; left:0; right:0; height:2px; background:var(--yellow); top:50%; margin-top:-1px; z-index:2; }
+    .depth-ticks    { position:absolute; left:-38px; top:0; bottom:0; display:flex; flex-direction:column; justify-content:space-between; padding:4px 0; }
+    .depth-ticks span { font-family:var(--mono); font-size:8px; color:var(--muted); text-align:right; }
+    .depth-value { font-family:var(--mono); font-size:1.8rem; font-weight:700; margin-top:12px; }
+    .depth-sub   { font-size:.65rem; color:var(--muted); margin-top:3px; }
+    #crossCanvas { display:block; width:100%; border-radius:6px; background:#0a0e14; }
+    #moveCanvas  { display:block; border-radius:6px; background:#0a0e14; }
+    .status-row { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:20px; }
+    .stat-card { background:var(--surf); border:1px solid var(--border); border-radius:8px; padding:12px 14px; }
+    .stat-card .sl { font-size:.62rem; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:5px; }
+    .stat-card .sv { font-family:var(--mono); font-size:1.4rem; font-weight:700; }
+    .bar-track { height:4px; background:var(--border); border-radius:2px; overflow:hidden; margin-top:6px; }
+    .bar-fill  { height:100%; border-radius:2px; transition:width .1s,background .2s; }
+    #modal-bg  { display:none; position:fixed; inset:0; background:rgba(0,0,0,.8); z-index:1000; align-items:center; justify-content:center; padding:20px; }
+    #modal-box { background:var(--surf); border:1px solid var(--border); border-radius:12px; padding:24px; max-width:660px; width:100%; max-height:90vh; overflow-y:auto; }
+  </style>
+</head>
+<body>
+<div id="modal-bg"><div id="modal-box"></div></div>
+<div class="wrap">
+
+  <header>
+    <h1>Treningsdukke – Simulering</h1>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="rec-btn" class="hbtn" onclick="toggleRec()">&#9210; Start innspilling</button>
+      <button class="hbtn" onclick="settNullpunkt()">&#8853; Sett nullpunkt</button>
+      <a href="/analyse.html" class="hbtn">&#128202; Se analyse</a>
+      <span class="conn-badge wait" id="conn-badge">&#9679; Simulert data</span>
+    </div>
+  </header>
+
+  <!-- Debug: råverdier fra Arduino -->
+  <div id="debug-raw" style="font-family:var(--mono);font-size:.65rem;color:var(--muted);padding:6px 10px;background:var(--surf2);border-radius:5px;margin-bottom:10px;display:flex;gap:20px;">
+    <span>hall: <span id="dbg-hall" style="color:var(--blue)">–</span></span>
+    <span>pot1: <span id="dbg-pot1" style="color:var(--purple)">–</span></span>
+    <span>pot2: <span id="dbg-pot2" style="color:var(--purple)">–</span></span>
+    <span>pz1: <span id="dbg-pz1" style="color:var(--muted)">–</span></span>
+    <span>pz2: <span id="dbg-pz2" style="color:var(--muted)">–</span></span>
+  </div>
+
+  <div id="alarm" class="alarm">
+    <div class="alarm-dot"></div>
+    <span id="alarm-txt">ADVARSEL</span>
+  </div>
+
+  <div class="sh hall">
+    <div>
+      <div class="sh-title" style="color:var(--blue)">Hall-effect sensor</div>
+      <div class="sh-desc">460 = lengst inn, 512 = lengst ut, nullpunkt = 486.</div>
+    </div>
+    <span class="sh-badge" id="hall-badge">A2 · Nullpunkt: 486</span>
+  </div>
+
+  <div class="hall-grid">
+    <div class="panel" style="display:flex;align-items:center;justify-content:center">
+      <div class="depth-wrap">
+        <div style="position:relative;margin-left:42px">
+          <div class="depth-ticks">
+            <span style="color:var(--purple)">ut</span>
+            <span></span>
+            <span style="color:var(--yellow)">0</span>
+            <span></span>
+            <span style="color:var(--blue)">inn</span>
+          </div>
+          <div class="depth-track">
+            <div class="depth-zero"></div>
+            <div class="depth-fill-inn" id="depth-inn" style="height:0%"></div>
+            <div class="depth-fill-ut"  id="depth-ut"  style="height:0%"></div>
+          </div>
+        </div>
+        <div class="depth-value" id="depth-val" style="color:var(--blue)">0</div>
+        <div class="depth-sub">fra nullpunkt</div>
+      </div>
+    </div>
+
+    <div class="panel" style="display:flex;flex-direction:column">
+      <div class="panel-title">Tverrsnitt – sidevisning</div>
+      <canvas id="crossCanvas" height="260"></canvas>
+      <div style="display:flex;gap:14px;margin-top:8px;font-size:.65rem;color:var(--muted)">
+        <span style="color:var(--yellow)">— Nullpunkt</span>
+        <span style="color:#38bdf8">&#8595; Dyttet inn</span>
+        <span style="color:#a78bfa">&#8593; Dratt ut</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="sh pot">
+    <div>
+      <div class="sh-title" style="color:var(--purple)">Potensometere (2 stk)</div>
+      <div class="sh-desc">Rotasjon og sideveis bevegelse. Nullpunkt kalibreres fra oppstart.</div>
+    </div>
+    <span class="sh-badge" id="pot-badge">A0 · A1 · kalibrerer...</span>
+  </div>
+
+  <div class="pot-grid">
+    <div class="panel">
+      <div class="panel-title">Bevegelse / posisjon (XY)</div>
+      <canvas id="moveCanvas" height="300"></canvas>
+      <div style="display:flex;justify-content:center;gap:24px;margin-top:10px">
+        <span style="font-family:var(--mono);font-size:.9rem;font-weight:700;color:var(--purple)" id="mv-x">X: 0%</span>
+        <span style="font-family:var(--mono);font-size:.9rem;font-weight:700;color:var(--purple)" id="mv-y">Y: 0%</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-row">
+    <div class="stat-card">
+      <div class="sl" style="color:var(--blue)">Hall · Endring</div>
+      <div class="sv" id="st-depth" style="color:var(--blue)">0</div>
+      <div class="bar-track"><div class="bar-fill" id="bar-depth" style="width:0%;background:var(--blue)"></div></div>
+    </div>
+    <div class="stat-card">
+      <div class="sl" style="color:var(--purple)">Pot · Aktivitet</div>
+      <div class="sv" id="st-move" style="color:var(--purple)">Rolig</div>
+      <div class="bar-track"><div class="bar-fill" id="bar-move" style="width:0%;background:var(--purple)"></div></div>
+    </div>
+    <div class="stat-card">
+      <div class="sl">Status</div>
+      <div class="sv" id="st-status" style="color:var(--blue);font-size:1rem">–</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Konstanter ─────────────────────────────────────────────────
+const HALL_TOP = 512;
+const HALL_BOT = 460;
+const HALL_MID = 486;
+const HALL_RNG = (HALL_TOP - HALL_BOT) / 2; // = 26
+
+// SCALE: antall råenheter = 100% utslag (ytterkanten av ringen).
+// Settes lavt (30) for maksimal sensitivitet.
+// Auto-skalerer oppover hvis bevegelsen overstiger dette.
+let SCALE = 30;
+
+// ── Nullpunkter ────────────────────────────────────────────────
+let hallZero = HALL_MID;  // fast: midtpunkt mellom 460 og 512
+let pot1Zero = null;       // settes fra kalibrering
+let pot2Zero = null;
+let kalFerdig = false;  // settes true første gang hall oppdager objektet
+
+// ── State ──────────────────────────────────────────────────────
+let hallVal  = HALL_MID;
+let pot1Val  = 512;
+let pot2Val  = 512;
+let prevHall = HALL_MID;
+let scenario = 'sim';
+let time     = 0;
+let trail    = [];
+let shakeH   = Array(40).fill(0);
+let mCtx, cCtx, crossW, crossH = 260, moveW, moveH = 300;
+
+// ── Kalibrering: sett origo når hall oppdager objektet første gang ──
+function sjekkDeteksjon(depthRaw, pot1, pot2) {
+  if (kalFerdig) return;
+  if (Math.abs(depthRaw) > 5) {
+    pot1Zero  = pot1;
+    pot2Zero  = pot2;
+    kalFerdig = true;
+    trail     = [];
+    potMin1 = potMax1 = 0;
+    potMin2 = potMax2 = 0;
+    document.getElementById('pot-badge').textContent = 'A1·A2 · (' + pot1Zero + ', ' + pot2Zero + ') ✓';
+    console.log('Pot origo satt ved deteksjon:', pot1Zero, pot2Zero);
+  }
+}
+
+function settNullpunkt() {
+  hallZero  = Math.round(hallVal);
+  pot1Zero  = Math.round(pot1Val);
+  pot2Zero  = Math.round(pot2Val);
+  kalFerdig = true;
+  trail     = [];
+  document.getElementById('hall-badge').textContent = 'A2 · Nullpunkt: ' + hallZero;
+  document.getElementById('pot-badge').textContent  = 'A0·A1 · (' + pot1Zero + ', ' + pot2Zero + ') ✓';
+}
+
+// ── Tverrsnitt ─────────────────────────────────────────────────
+function drawCross(depthRaw, shake) {
+  const W = crossW, H = crossH;
+  const bx = W*0.2, by = 20, bw = W*0.6, bh = H-32;
+  const ex = bx + bw/2;
+  const nullY = by + bh/2;
+
+  cCtx.clearRect(0,0,W,H);
+  cCtx.fillStyle = '#0a0e14'; cCtx.fillRect(0,0,W,H);
+
+  [[0,.4,'#4ade8010'],[.4,.7,'#fb923c14'],[.7,1,'#f8717118']].forEach(([f,t,c]) => {
+    cCtx.fillStyle = c;
+    cCtx.fillRect(bx, nullY+f*(bh/2), bw, (t-f)*(bh/2));
+  });
+  cCtx.fillStyle = 'rgba(167,139,250,0.05)';
+  cCtx.fillRect(bx, by, bw, bh/2);
+
+  cCtx.fillStyle = '#0f1e30'; cCtx.strokeStyle = '#2a3f5f'; cCtx.lineWidth = 1.5;
+  cCtx.beginPath(); cCtx.roundRect(bx,by,bw,bh,12); cCtx.fill(); cCtx.stroke();
+
+  cCtx.strokeStyle = '#fbbf24'; cCtx.lineWidth = 1.5; cCtx.setLineDash([4,3]);
+  cCtx.beginPath(); cCtx.moveTo(bx,nullY); cCtx.lineTo(bx+bw,nullY); cCtx.stroke();
+  cCtx.setLineDash([]);
+  cCtx.fillStyle = '#fbbf24'; cCtx.font = '9px monospace'; cCtx.textAlign = 'right';
+  cCtx.fillText('0', bx-5, nullY+3);
+
+  cCtx.font = '9px monospace'; cCtx.textAlign = 'left';
+  cCtx.fillStyle = '#a78bfa44'; cCtx.fillText('dratt ut ▲', bx+6, nullY-8);
+  cCtx.fillStyle = '#38bdf840'; cCtx.fillText('dyttet inn ▼', bx+6, nullY+18);
+
+  cCtx.strokeStyle = '#1d3a5a'; cCtx.lineWidth = 0.5; cCtx.setLineDash([3,3]);
+  cCtx.beginPath(); cCtx.moveTo(ex,by+4); cCtx.lineTo(ex,by+bh-4); cCtx.stroke();
+  cCtx.setLineDash([]);
+
+  const pixelsPerUnit = (bh/2)/100;
+  const tipY = nullY + depthRaw*pixelsPerUnit + (Math.random()-.5)*shake*0.08;
+  const tipX = ex    + (Math.random()-.5)*shake*0.1;
+  const absPct = Math.abs(depthRaw)/200;
+  const col = depthRaw > 0
+    ? (absPct>.75?'#E24B4A':absPct>.45?'#EF9F27':'#38bdf8')
+    : '#a78bfa';
+
+  cCtx.strokeStyle = col+'33'; cCtx.lineWidth = 18; cCtx.lineCap = 'round';
+  cCtx.beginPath(); cCtx.moveTo(ex,by-24); cCtx.lineTo(tipX,tipY); cCtx.stroke();
+  cCtx.strokeStyle = col; cCtx.lineWidth = 5;
+  cCtx.beginPath(); cCtx.moveTo(ex,by-24); cCtx.lineTo(tipX,tipY); cCtx.stroke();
+
+  cCtx.fillStyle = col;
+  if (depthRaw >= 0) {
+    cCtx.beginPath(); cCtx.moveTo(tipX,tipY+9); cCtx.lineTo(tipX-5,tipY-3); cCtx.lineTo(tipX+5,tipY-3); cCtx.closePath(); cCtx.fill();
+  } else {
+    cCtx.beginPath(); cCtx.moveTo(tipX,tipY-9); cCtx.lineTo(tipX-5,tipY+3); cCtx.lineTo(tipX+5,tipY+3); cCtx.closePath(); cCtx.fill();
+  }
+
+  const labelY = Math.max(by+14, Math.min(by+bh-4, tipY+4));
+  cCtx.fillStyle = col; cCtx.font = '10px monospace'; cCtx.textAlign = 'left';
+  cCtx.fillText((depthRaw>=0?'+':'')+depthRaw.toFixed(0)+'%', tipX+10, labelY);
+
+  cCtx.fillStyle = '#2a3f5f'; cCtx.font = '9px monospace'; cCtx.textAlign = 'center';
+  cCtx.fillText('INNGANG', ex, by-6);
+}
+
+// ── XY Bevegelse ───────────────────────────────────────────────
+// Potensometere: nullpunkt = første observerte posisjon.
+// Bevegelse måles relativt til dette. Auto-range: skalerer etter faktisk bevegelse.
+
+let potMin1 = 9999, potMax1 = 0;   // observert min/maks for auto-range
+let potMin2 = 9999, potMax2 = 0;
+
+function oppdaterPotRange(rå1, rå2) {
+  if (rå1 < potMin1) potMin1 = rå1;
+  if (rå1 > potMax1) potMax1 = rå1;
+  if (rå2 < potMin2) potMin2 = rå2;
+  if (rå2 > potMax2) potMax2 = rå2;
+}
+
+function drawMove(rå1, rå2) {
+  const W = moveW, H = moveH, cx = W/2, cy = H/2;
+  const R = Math.min(cx, cy) - 24;
+
+  // Dynamisk range: bruk observert max-utslag, minimum 10 for å unngå division-by-zero
+  const range1 = Math.max(Math.max(Math.abs(potMin1), Math.abs(potMax1)), 10);
+  const range2 = Math.max(Math.max(Math.abs(potMin2), Math.abs(potMax2)), 10);
+  const range  = Math.max(range1, range2);  // samme skala begge akser
+
+  const mx = (rå1 / range) * R;
+  const my = (rå2 / range) * R;
+
+  mCtx.clearRect(0, 0, W, H);
+  mCtx.fillStyle = '#0a0e14'; mCtx.fillRect(0, 0, W, H);
+
+  // Rutenett-ringer
+  [.25,.5,.75,1].forEach(r => {
+    mCtx.beginPath(); mCtx.arc(cx, cy, r*R, 0, Math.PI*2);
+    mCtx.strokeStyle = '#1c2d40'; mCtx.lineWidth = 0.5; mCtx.stroke();
+  });
+  mCtx.strokeStyle = '#1c2d40'; mCtx.lineWidth = 0.5;
+  mCtx.beginPath(); mCtx.moveTo(cx, 10);   mCtx.lineTo(cx, H-10); mCtx.stroke();
+  mCtx.beginPath(); mCtx.moveTo(10, cy);   mCtx.lineTo(W-10, cy); mCtx.stroke();
+
+  // Range-label (viser faktisk skala)
+  mCtx.fillStyle = '#1c2d40'; mCtx.font = '9px monospace'; mCtx.textAlign = 'center';
+  mCtx.fillText('±'+range.toFixed(0)+' råenh', cx, H-6);
+  mCtx.textAlign = 'right';
+  mCtx.fillText('Pot1 →', W-6, cy-5);
+  mCtx.textAlign = 'center';
+  mCtx.fillText('↑ Pot2', cx, 13);
+
+  // Spor
+  trail.push({ x: cx+mx, y: cy+my });
+  if (trail.length > 150) trail.shift();
+  for (let i = 1; i < trail.length; i++) {
+    const a = i / trail.length;
+    mCtx.beginPath();
+    mCtx.moveTo(trail[i-1].x, trail[i-1].y);
+    mCtx.lineTo(trail[i].x,   trail[i].y);
+    mCtx.strokeStyle = 'rgba(167,139,250,' + (a*0.8) + ')';
+    mCtx.lineWidth   = 1.5; mCtx.stroke();
+  }
+
+  // Nullpunkt-kryss
+  mCtx.strokeStyle = '#fbbf2488'; mCtx.lineWidth = 1.5;
+  mCtx.beginPath(); mCtx.moveTo(cx-10, cy); mCtx.lineTo(cx+10, cy); mCtx.stroke();
+  mCtx.beginPath(); mCtx.moveTo(cx, cy-10); mCtx.lineTo(cx, cy+10); mCtx.stroke();
+
+  // Nåværende posisjon
+  const dist = Math.sqrt(mx*mx + my*my) / R;
+  const col  = dist>.75?'#f87171':dist>.4?'#fb923c':'#a78bfa';
+  mCtx.beginPath(); mCtx.arc(cx+mx, cy+my, 14, 0, Math.PI*2);
+  mCtx.fillStyle = col+'28'; mCtx.fill();
+  mCtx.beginPath(); mCtx.arc(cx+mx, cy+my, 6, 0, Math.PI*2);
+  mCtx.fillStyle = col; mCtx.fill();
+
+  // Verdi-tekst ved punktet
+  mCtx.fillStyle = col; mCtx.font = '9px monospace'; mCtx.textAlign = 'left';
+  mCtx.fillText((rå1>=0?'+':'')+rå1.toFixed(0)+', '+(rå2>=0?'+':'')+rå2.toFixed(0), cx+mx+10, cy+my+4);
+}
+
+// ── Hoved-oppdatering ──────────────────────────────────────────
+function update(hall, pot1, pot2) {
+  const hallC0 = Math.max(HALL_BOT, Math.min(HALL_TOP, hall));
+  const delta = Math.abs(hallC0 - prevHall);
+  prevHall    = hallC0;
+  shakeH.push(delta); shakeH.shift();
+  const shake = shakeH.reduce((a,b)=>a+b,0)/shakeH.length;
+
+  // Hall: clamp til faktisk range 460-512 FØR beregning
+  // Dette sikrer at hall aldri gir >100% og aldri påvirker pot-plottet via shake
+  const hallC    = Math.max(HALL_BOT, Math.min(HALL_TOP, hall));
+  const depthRaw = ((hallZero - hallC) / HALL_RNG) * 100;  // alltid -100..+100
+  const depthPct = Math.abs(depthRaw);  // alltid 0..100
+  const innFarge = depthPct>75?'#f87171':depthPct>45?'#fb923c':'#38bdf8';
+  const dFarge   = depthRaw >= 0 ? innFarge : '#a78bfa';
+  const fillPct  = Math.min(depthPct/2, 50);
+
+  if (depthRaw >= 0) {
+    document.getElementById('depth-inn').style.height     = fillPct+'%';
+    document.getElementById('depth-inn').style.background = innFarge;
+    document.getElementById('depth-ut').style.height      = '0%';
+  } else {
+    document.getElementById('depth-ut').style.height      = fillPct+'%';
+    document.getElementById('depth-inn').style.height     = '0%';
+  }
+  const dv = document.getElementById('depth-val');
+  dv.textContent = (depthRaw>=0?'+':'')+depthRaw.toFixed(0)+'%';
+  dv.style.color = dFarge;
+
+  // Sett pot-origo første gang objektet oppdages
+  sjekkDeteksjon(depthRaw, pot1, pot2);
+
+  // Pot: råavvik fra nullpunkt
+  const pz1 = pot1Zero ?? pot1;
+  const pz2 = pot2Zero ?? pot2;
+  const rå1 = pot1 - pz1;
+  const rå2 = pot2 - pz2;
+
+  oppdaterPotRange(rå1, rå2);
+  drawCross(depthRaw, shake);
+  drawMove(rå1, rå2);
+
+  // Debug-visning
+  document.getElementById('dbg-hall').textContent = hall + ' → ' + depthRaw.toFixed(0) + '%';
+  document.getElementById('dbg-pot1').textContent = pot1 + ' (rå1:' + rå1.toFixed(0) + ')';
+  document.getElementById('dbg-pot2').textContent = pot2 + ' (rå2:' + rå2.toFixed(0) + ')';
+  document.getElementById('dbg-pz1').textContent  = (pot1Zero ?? '?') + '';
+  document.getElementById('dbg-pz2').textContent  = (pot2Zero ?? '?') + '';
+
+  document.getElementById('mv-x').textContent = 'X: '+(rå1>=0?'+':'')+rå1.toFixed(0);
+  document.getElementById('mv-y').textContent = 'Y: '+(rå2>=0?'+':'')+rå2.toFixed(0);
+
+  document.getElementById('st-depth').textContent       = (depthRaw>=0?'+':'')+depthRaw.toFixed(0)+'%';
+  document.getElementById('st-depth').style.color       = dFarge;
+  document.getElementById('bar-depth').style.width      = depthPct+'%';
+  document.getElementById('bar-depth').style.background = dFarge;
+
+  const potAct = Math.min((Math.abs(rå1)+Math.abs(rå2))/2 / Math.max(Math.max(Math.abs(potMin1),Math.abs(potMax1)),Math.max(Math.abs(potMin2),Math.abs(potMax2)),1) * 100, 100);
+  document.getElementById('bar-move').style.width = potAct+'%';
+  document.getElementById('st-move').textContent  = potAct>60?'Mye bevegelse':potAct>20?'Bevegelse':'Rolig';
+
+  const alarm = document.getElementById('alarm');
+  const stEl  = document.getElementById('st-status');
+  if (delta > 180) {
+    alarm.classList.add('show');
+    document.getElementById('alarm-txt').textContent = 'ADVARSEL — Stor rask endring!';
+    stEl.textContent = 'FARE'; stEl.style.color = '#f87171';
+  } else if (depthRaw > 75) {
+    alarm.classList.add('show');
+    document.getElementById('alarm-txt').textContent = 'ADVARSEL — Dyttet langt inn!';
+    stEl.textContent = 'Dyttet inn'; stEl.style.color = '#f87171';
+  } else if (depthRaw > 15) {
+    alarm.classList.remove('show');
+    stEl.textContent = 'Dyttet inn'; stEl.style.color = '#fb923c';
+  } else if (depthRaw < -15) {
+    alarm.classList.remove('show');
+    stEl.textContent = 'Dratt ut'; stEl.style.color = '#a78bfa';
+  } else {
+    alarm.classList.remove('show');
+    stEl.textContent = 'Penetrert'; stEl.style.color = '#38bdf8';
+  }
+}
+
+// ── Simulator ──────────────────────────────────────────────────
+function simulate() {
+  if (scenario !== 'sim') return;
+  // Hall: oscillerer mellom 460 og 512 (faktiske marginer)
+  hallVal = HALL_MID + Math.sin(time*.04) * (HALL_RNG) + (Math.random()-.5)*2;
+  // Pot: realistiske råverdier – typisk liten bevegelse rundt nullpunkt
+  const pz1 = pot1Zero ?? 512;
+  const pz2 = pot2Zero ?? 512;
+  pot1Val   = pz1 + Math.sin(time*.03) * 40 + (Math.random()-.5)*3;
+  pot2Val   = pz2 + Math.cos(time*.03) * 40 + (Math.random()-.5)*3;
+  hallVal   = Math.max(HALL_BOT, Math.min(HALL_TOP, hallVal));
+  pot1Val   = Math.max(0, Math.min(1023, pot1Val));
+  pot2Val   = Math.max(0, Math.min(1023, pot2Val));
+}
+
+// ── Innspilling ────────────────────────────────────────────────
+const rec = { aktiv:false, navn:'', start:0, data:[] };
+
+function toggleRec() {
+  if (!rec.aktiv) {
+    const navn = prompt('Navn på økt:', 'Økt ' + new Date().toLocaleTimeString('no-NO'));
+    if (navn === null) return;
+    rec.aktiv = true; rec.navn = navn; rec.start = Date.now(); rec.data = [];
+    const btn = document.getElementById('rec-btn');
+    btn.textContent = '⏹ Stopp innspilling';
+    btn.style.borderColor = '#f87171'; btn.style.color = '#f87171';
+  } else {
+    rec.aktiv = false;
+    const btn = document.getElementById('rec-btn');
+    btn.textContent = '⏺ Start innspilling';
+    btn.style.borderColor = ''; btn.style.color = '';
+    if (rec.data.length < 10) { alert('For få målinger.'); return; }
+    const opptak = { navn:rec.navn, dato:new Date().toISOString(), hallZero, pot1Zero, pot2Zero, data:rec.data };
+    localStorage.setItem('okt_'+Date.now(), JSON.stringify(opptak));
+    visOppsummering(opptak);
+  }
+}
+
+function sjekkBuffer(hall, pot1, pot2) {
+  if (!rec.aktiv) return;
+  rec.data.push({ t:Date.now()-rec.start, hall, pot1, pot2 });
+}
+
+// ── Oppsummering ───────────────────────────────────────────────
+function visOppsummering(opptak) {
+  const rows = opptak.data;
+  const hz   = opptak.hallZero ?? hallZero;
+  const p1z  = opptak.pot1Zero ?? pot1Zero ?? rows[0]?.pot1 ?? 512;
+  const p2z  = opptak.pot2Zero ?? pot2Zero ?? rows[0]?.pot2 ?? 512;
+  const dybde  = rows.map(r => ((hz - r.hall) / HALL_RNG) * 100);
+  const px     = rows.map(r => ((r.pot1 - p1z) / SCALE) * 100);
+  const py     = rows.map(r => ((r.pot2 - p2z) / SCALE) * 100);
+  const deltas = rows.map((_,i) => {
+    if (i===0) return 0;
+    return Math.abs(dybde[i]-dybde[i-1]) + Math.sqrt((px[i]-px[i-1])**2+(py[i]-py[i-1])**2);
+  });
+  const maxD   = Math.max(...deltas, .01);
+  const varMs  = rows[rows.length-1].t;
+  const topper = deltas.map((d,i)=>({d,i,t:rows[i].t}))
+    .filter(x=>x.d>maxD*.55).sort((a,b)=>b.d-a.d).slice(0,5);
+  const fmt = ms => { const s=Math.floor(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+  const W=500, H=60;
+  const pts    = deltas.map((d,i) => ((i/(deltas.length-1||1))*W).toFixed(1)+','+(H-(d/maxD)*(H-4)-2).toFixed(1)).join(' ');
+  const linjer = topper.map(tp => '<line x1="'+((tp.i/(deltas.length-1||1))*W).toFixed(1)+'" y1="0" x2="'+((tp.i/(deltas.length-1||1))*W).toFixed(1)+'" y2="'+H+'" stroke="#f87171" stroke-width="1.5" stroke-dasharray="3,2"/>').join('');
+
+  document.getElementById('modal-box').innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px">' +
+      '<div><div style="font-family:var(--mono);font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em">Øktoppsummering</div>' +
+      '<div style="font-size:1.05rem;font-weight:600;margin-top:4px">'+opptak.navn+'</div>' +
+      '<div style="font-size:.68rem;color:var(--muted);margin-top:3px">'+new Date(opptak.dato).toLocaleString('no-NO')+' · '+fmt(varMs)+' · '+rows.length+' målinger</div></div>' +
+      '<button onclick="document.getElementById(\'modal-bg\').style.display=\'none\'" style="font-family:var(--mono);font-size:.8rem;padding:4px 12px;border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:4px;cursor:pointer">&#10005;</button>' +
+    '</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px">' +
+      [
+        {lbl:'Kritiske punkt', val:topper.length,   c:'var(--red)',    sub:'over 55% av maks'},
+        {lbl:'Maks bevegelse', val:maxD.toFixed(1), c:'var(--orange)', sub:'enkelt-delta'},
+        {lbl:'Varighet',       val:fmt(varMs),       c:'var(--blue)',   sub:rows.length+' målinger'},
+      ].map(o=>'<div style="background:var(--surf2);border-radius:8px;padding:12px;text-align:center;border-top:2px solid '+o.c+'">' +
+        '<div style="font-size:.58rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">'+o.lbl+'</div>' +
+        '<div style="font-family:var(--mono);font-size:1.8rem;font-weight:700;color:'+o.c+'">'+o.val+'</div>' +
+        '<div style="font-size:.58rem;color:var(--muted);margin-top:2px">'+o.sub+'</div></div>').join('') +
+    '</div>' +
+    '<div style="font-size:.64rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600;margin-bottom:8px">Bevegelsestidslinje</div>' +
+    '<div style="background:var(--surf2);border-radius:6px;padding:10px;margin-bottom:14px">' +
+      '<svg viewBox="0 0 '+W+' '+H+'" width="100%" height="'+H+'" style="display:block">'+linjer+'<polyline points="'+pts+'" fill="none" stroke="#fb923c" stroke-width="1.5" stroke-linejoin="round"/></svg>' +
+      '<div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:4px"><span>0:00</span><span>'+fmt(Math.round(varMs/2))+'</span><span>'+fmt(varMs)+'</span></div>' +
+    '</div>' +
+    (topper.length
+      ? topper.map(tp=>'<div style="display:flex;align-items:center;gap:12px;padding:8px 10px;background:var(--surf2);border-radius:5px;border-left:3px solid var(--red);margin-bottom:6px"><span style="font-family:var(--mono);font-size:.65rem;color:var(--yellow);min-width:50px">'+fmt(tp.t)+'</span><span style="font-size:.7rem">Stor bevegelse</span><span style="font-family:var(--mono);font-size:.65rem;color:var(--red);margin-left:auto">'+Math.round(tp.d/maxD*100)+'% av maks</span></div>').join('')
+      : '<div style="font-size:.72rem;color:var(--green)">Ingen kritiske punkter – bra!</div>') +
+    '<div style="display:flex;gap:10px;margin-top:20px;justify-content:flex-end">' +
+      '<a href="/analyse.html" style="font-family:var(--mono);font-size:.65rem;padding:7px 16px;border:1px solid var(--blue);color:var(--blue);background:transparent;border-radius:4px;text-decoration:none">&#128202; Full analyse</a>' +
+      '<button onclick="document.getElementById(\'modal-bg\').style.display=\'none\'" style="font-family:var(--mono);font-size:.65rem;padding:7px 16px;border:1px solid var(--border);color:var(--muted);background:transparent;border-radius:4px;cursor:pointer">Lukk</button>' +
+    '</div>';
+  document.getElementById('modal-bg').style.display = 'flex';
+}
+
+// ── WebSocket ──────────────────────────────────────────────────
+function connectWS() {
+  const ws    = new WebSocket('ws://localhost:3000');
+  const badge = document.getElementById('conn-badge');
+  ws.onopen = () => {
+    badge.textContent = '● Live – Arduino tilkoblet';
+    badge.className   = 'conn-badge live';
+    scenario          = 'live';
+  };
+  ws.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.type === 'data') {
+      hallVal = d.hall ?? hallVal;
+      pot1Val = d.pot1 ?? pot1Val;
+      pot2Val = d.pot2 ?? pot2Val;
+    }
+  };
+  ws.onclose = ws.onerror = () => {
+    badge.textContent = '● Simulert data';
+    badge.className   = 'conn-badge wait';
+    scenario          = 'sim';
+    setTimeout(connectWS, 3000);
+  };
+}
+
+// ── Init ───────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  const cEl = document.getElementById('crossCanvas');
+  crossW    = cEl.parentElement.clientWidth - 32 || 500;
+  cEl.width  = crossW;
+  cEl.height = crossH;
+  cCtx       = cEl.getContext('2d');
+
+  const mEl = document.getElementById('moveCanvas');
+  moveW     = mEl.parentElement.clientWidth - 32 || 500;
+  mEl.width  = moveW;
+  mEl.height = moveH;
+  mCtx       = mEl.getContext('2d');
+
+  setInterval(() => {
+    time++;
+    simulate();
+    sjekkBuffer(hallVal, pot1Val, pot2Val);
+    if (mCtx && cCtx) update(hallVal, pot1Val, pot2Val);
+  }, 50);
+
+  connectWS();
+});
+</script>
+</body>
+</html>
