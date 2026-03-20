@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <title>Treningsdukke – Replay</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #080b10; --surf: #0f1318; --surf2: #141a22;
+      --border: #1c2433; --text: #dde4ef; --muted: #4a5568;
+      --blue: #38bdf8; --orange: #fb923c; --green: #4ade80;
+      --red: #f87171; --yellow: #fbbf24; --purple: #a78bfa;
+      --mono: 'Space Mono', monospace; --sans: 'Inter', sans-serif;
+    }
+    body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; padding: 20px; }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image: linear-gradient(var(--border) 1px, transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);
+      background-size: 48px 48px; opacity: 0.13; pointer-events: none; z-index: 0;
+    }
+    .wrap { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; }
+
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+    header h1 { font-family: var(--mono); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+    .back { font-family: var(--mono); font-size: 0.65rem; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); text-decoration: none; }
+    .back:hover { border-color: var(--blue); color: var(--blue); }
+
+    .panel { background: var(--surf); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    .panel-title { font-family: var(--mono); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+
+    .okt-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; cursor: pointer; transition: all .15s; }
+    .okt-item:hover { border-color: var(--blue); }
+    .okt-item.aktiv { border-color: var(--blue); background: rgba(56,189,248,.06); }
+    .okt-item .navn { font-family: var(--mono); font-size: 0.72rem; font-weight: 700; }
+    .okt-item .meta { font-size: 0.65rem; color: var(--muted); margin-top: 2px; }
+    .del-btn { font-family: var(--mono); font-size: 0.6rem; padding: 3px 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 3px; cursor: pointer; flex-shrink: 0; }
+    .del-btn:hover { border-color: var(--red); color: var(--red); }
+    .tom { font-size: 0.75rem; color: var(--muted); text-align: center; padding: 20px 0; }
+
+    .score-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 16px; }
+    .score-card { background: var(--surf2); border-radius: 8px; padding: 12px; text-align: center; border-top: 2px solid var(--border); }
+    .score-card .lbl { font-size: 0.6rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+    .score-card .val { font-family: var(--mono); font-size: 1.9rem; font-weight: 700; }
+    .score-card .sub { font-size: 0.6rem; color: var(--muted); margin-top: 2px; }
+
+    .tidslinje { background: var(--surf2); border-radius: 6px; padding: 10px; margin-bottom: 8px; }
+    .tidslinje svg { display: block; width: 100%; }
+    .tids-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9px; color: var(--muted); margin-top: 4px; }
+
+    .event-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; background: var(--surf2); border-radius: 5px; border-left: 3px solid var(--red); margin-bottom: 6px; cursor: pointer; }
+    .event-item:hover { border-left-color: var(--orange); }
+    .event-item .ev-t  { font-family: var(--mono); font-size: 0.65rem; color: var(--yellow); min-width: 50px; }
+    .event-item .ev-d  { font-size: 0.7rem; }
+    .event-item .ev-v  { font-family: var(--mono); font-size: 0.65rem; color: var(--red); margin-left: auto; }
+
+    .playbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    .pbtn { font-family: var(--mono); font-size: 0.65rem; padding: 6px 14px; border-radius: 4px; border: 1px solid; cursor: pointer; background: transparent; transition: all .15s; }
+    .pbtn.spill  { border-color: var(--green); color: var(--green); }
+    .pbtn.stopp  { border-color: var(--border); color: var(--muted); }
+    .pbtn:hover  { opacity: 0.8; }
+    #scrub       { flex: 1; min-width: 100px; }
+    .speed-sel   { font-family: var(--mono); font-size: 0.65rem; background: var(--surf); color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; }
+    .time-lbl    { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); min-width: 90px; }
+
+    #ingenting { display: none; }
+    #feedback  { display: none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Replay &amp; Feedback</h1>
+    <a href="/index.html" class="back">← Tilbake til live</a>
+  </header>
+
+  <!-- Opptak-liste -->
+  <div class="panel">
+    <div class="panel-title">Lagrede økter</div>
+    <div id="liste"><div class="tom">Laster...</div></div>
+  </div>
+
+  <!-- Ingen valgt -->
+  <div id="ingenting" class="panel">
+    <div class="tom">Velg en økt fra listen over for å se feedback og replay.</div>
+  </div>
+
+  <!-- Feedback + replay -->
+  <div id="feedback">
+
+    <div class="panel">
+      <div class="panel-title" id="fb-tittel">Økt</div>
+      <div class="score-grid" id="fb-score"></div>
+
+      <div class="panel-title" style="margin-top:4px">Bevegelsestidslinje</div>
+      <div class="tidslinje">
+        <svg id="fb-svg" viewBox="0 0 500 70" height="70"></svg>
+        <div class="tids-labels" id="fb-labels"></div>
+      </div>
+      <div style="font-size:0.65rem;color:var(--muted)" id="fb-topp-hint"></div>
+    </div>
+
+    <div class="panel" id="events-panel">
+      <div class="panel-title">Farlige øyeblikk</div>
+      <div id="fb-events"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Avspilling</div>
+      <div class="playbar">
+        <button class="pbtn spill" id="spill-btn" onclick="spillAv()">▶ Spill av</button>
+        <button class="pbtn stopp" onclick="stoppAvspilling()">⏹ Stopp</button>
+        <input type="range" id="scrub" min="0" value="0" oninput="scrubTil(this.value)">
+        <span class="time-lbl" id="time-lbl">0:00 / 0:00</span>
+        <select class="speed-sel" id="speed">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+<script>
+  const HALL_ZERO = 1023, HALL_MIN = 24, POT_ZERO = 512, POT_SCALE = 512;
+
+  let aktivOkt   = null;
+  let avspiller  = false;
+  let avspIdx    = 0;
+  let avspTimer  = null;
+
+  function msTilTid(ms) {
+    const s = Math.floor(ms/1000), m = Math.floor(s/60);
+    return m + ':' + String(s%60).padStart(2,'0');
+  }
+
+  // ── Last liste fra localStorage ──────────────────────────────
+  function lastListe() {
+    const el  = document.getElementById('liste');
+    const okt = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k.startsWith('okt_')) continue;
+      try {
+        const d = JSON.parse(localStorage.getItem(k));
+        okt.push({ key: k, navn: d.navn, dato: d.dato, ant: d.data?.length || 0 });
+      } catch {}
+    }
+    okt.sort((a,b) => b.key.localeCompare(a.key));
+
+    if (!okt.length) {
+      el.innerHTML = '<div class="tom">Ingen lagrede økter ennå. Start en innspilling fra live-visningen.</div>';
+      document.getElementById('ingenting').style.display = 'block';
+      return;
+    }
+    document.getElementById('ingenting').style.display = 'none';
+    el.innerHTML = okt.map(o => `
+      <div class="okt-item" id="item-${o.key}" onclick="lastOkt('${o.key}')">
+        <div>
+          <div class="navn">${o.navn}</div>
+          <div class="meta">${o.dato ? new Date(o.dato).toLocaleString('no-NO') : ''} · ${o.ant} målinger</div>
+        </div>
+        <button class="del-btn" onclick="slettOkt(event,'${o.key}')">Slett</button>
+      </div>`).join('');
+  }
+
+  function slettOkt(e, key) {
+    e.stopPropagation();
+    if (!confirm('Slett økt?')) return;
+    localStorage.removeItem(key);
+    if (aktivOkt?.key === key) {
+      document.getElementById('feedback').style.display = 'none';
+      aktivOkt = null;
+    }
+    lastListe();
+  }
+
+  // ── Last og analyser én økt ──────────────────────────────────
+  function lastOkt(key) {
+    stoppAvspilling();
+    document.querySelectorAll('.okt-item').forEach(e => e.classList.remove('aktiv'));
+    document.getElementById('item-'+key)?.classList.add('aktiv');
+
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const okt = JSON.parse(raw);
+    okt.key   = key;
+    aktivOkt  = okt;
+    visOkt(okt);
+  }
+
+  function visOkt(okt) {
+    const rows = okt.data || [];
+    if (!rows.length) return;
+
+    // Beregn
+    const dybde  = rows.map(r => ((HALL_ZERO - r.hall) / (HALL_ZERO - HALL_MIN)) * 40);
+    const px     = rows.map(r => ((r.pot1 - POT_ZERO) / POT_SCALE) * 100);
+    const py     = rows.map(r => ((r.pot2 - POT_ZERO) / POT_SCALE) * 100);
+    const deltas = rows.map((r,i) => {
+      if (i===0) return 0;
+      const dh = Math.abs(dybde[i]-dybde[i-1]);
+      const dp = Math.sqrt((px[i]-px[i-1])**2 + (py[i]-py[i-1])**2);
+      return dh + dp;
+    });
+
+    const maxD    = Math.max(...deltas, 0.1);
+    const avgD    = deltas.reduce((a,b)=>a+b,0)/deltas.length;
+    const maxDyb  = Math.max(...dybde);
+    const varMs   = rows[rows.length-1].t;
+
+    const score   = avgD < 15 ? {kar:'A', farge:'#4ade80', tekst:'Utmerket – minimal bevegelse'}
+                  : avgD < 30 ? {kar:'B', farge:'#a3e635', tekst:'God stabilisering'}
+                  : avgD < 50 ? {kar:'C', farge:'#fbbf24', tekst:'Akseptabel – kan forbedres'}
+                  : avgD < 75 ? {kar:'D', farge:'#fb923c', tekst:'Mye bevegelse registrert'}
+                  :             {kar:'F', farge:'#f87171', tekst:'Kritisk bevegelse – øv mer'};
+
+    const topper  = deltas.map((d,i)=>({d,i,t:rows[i].t}))
+                          .filter(x => x.d > maxD * 0.6)
+                          .sort((a,b) => b.d - a.d)
+                          .slice(0, 6);
+
+    // Tittel
+    document.getElementById('fb-tittel').textContent = okt.navn + ' — ' + new Date(okt.dato).toLocaleString('no-NO');
+
+    // Score-kort
+    document.getElementById('fb-score').innerHTML = `
+      <div class="score-card" style="border-top-color:${score.farge}">
+        <div class="lbl">Karakter</div>
+        <div class="val" style="color:${score.farge}">${score.kar}</div>
+        <div class="sub">${score.tekst}</div>
+      </div>
+      <div class="score-card" style="border-top-color:var(--yellow)">
+        <div class="lbl">Snitt bevegelse</div>
+        <div class="val" style="color:var(--yellow)">${avgD.toFixed(1)}</div>
+        <div class="sub">per måling</div>
+      </div>
+      <div class="score-card" style="border-top-color:var(--orange)">
+        <div class="lbl">Maks utslag</div>
+        <div class="val" style="color:var(--orange)">${maxD.toFixed(1)}</div>
+        <div class="sub">verste øyeblikk</div>
+      </div>
+      <div class="score-card" style="border-top-color:var(--blue)">
+        <div class="lbl">Varighet</div>
+        <div class="val" style="color:var(--blue)">${msTilTid(varMs)}</div>
+        <div class="sub">${rows.length} målinger</div>
+      </div>`;
+
+    // SVG tidslinje
+    const W = 500, H = 70;
+    const pts = deltas.map((d,i) => {
+      const x = (i/(deltas.length-1)) * W;
+      const y = H - (d/maxD) * (H-4) - 2;
+      return x.toFixed(1)+','+y.toFixed(1);
+    }).join(' ');
+    const topperLinjer = topper.map(tp => {
+      const x = ((tp.i/(deltas.length-1))*W).toFixed(1);
+      return `<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#f87171" stroke-width="1" stroke-dasharray="3,2" opacity="0.6"/>`;
+    }).join('');
+    document.getElementById('fb-svg').innerHTML =
+      `<rect width="${W}" height="${H}" fill="transparent"/>`
+      + topperLinjer
+      + `<polyline points="${pts}" fill="none" stroke="#fb923c" stroke-width="1.5" stroke-linejoin="round"/>`;
+    document.getElementById('fb-labels').innerHTML =
+      `<span>0:00</span><span>${msTilTid(Math.round(varMs/2))}</span><span>${msTilTid(varMs)}</span>`;
+    document.getElementById('fb-topp-hint').textContent =
+      topper.length ? `Røde linjer = ${topper.length} bevegelsestopper` : '';
+
+    // Farlige øyeblikk
+    const evEl = document.getElementById('fb-events');
+    if (!topper.length) {
+      evEl.innerHTML = '<div style="font-size:0.7rem;color:var(--green)">Ingen kritiske topper registrert – bra jobbet!</div>';
+    } else {
+      evEl.innerHTML = topper.map(tp => `
+        <div class="event-item" onclick="scrubTil(${tp.i})">
+          <span class="ev-t">${msTilTid(tp.t)}</span>
+          <span class="ev-d">Stor bevegelse registrert</span>
+          <span class="ev-v">${Math.round(tp.d/maxD*100)}% av maks</span>
+        </div>`).join('');
+    }
+
+    // Avspillings-scrub
+    document.getElementById('scrub').max   = rows.length - 1;
+    document.getElementById('scrub').value = 0;
+    document.getElementById('time-lbl').textContent = '0:00 / ' + msTilTid(varMs);
+
+    document.getElementById('feedback').style.display = 'block';
+    document.getElementById('ingenting').style.display = 'none';
+    avspIdx = 0;
+  }
+
+  // ── Avspilling ───────────────────────────────────────────────
+  function spillAv() {
+    if (!aktivOkt?.data?.length) return;
+    avspiller = true;
+    document.getElementById('spill-btn').textContent = '⏸ Pause';
+    document.getElementById('spill-btn').onclick = pauseAvspilling;
+
+    function tick() {
+      if (!avspiller || avspIdx >= aktivOkt.data.length) {
+        stoppAvspilling(); return;
+      }
+      oppdaterScrub(avspIdx);
+      avspIdx++;
+      const rows  = aktivOkt.data;
+      const speed = parseFloat(document.getElementById('speed').value);
+      const neste = rows[avspIdx];
+      const prev  = rows[avspIdx-1];
+      const delay = neste ? Math.max(10, (neste.t - prev.t) / speed) : 50;
+      avspTimer   = setTimeout(tick, delay);
+    }
+    tick();
+  }
+
+  function pauseAvspilling() {
+    avspiller = false;
+    clearTimeout(avspTimer);
+    document.getElementById('spill-btn').textContent = '▶ Fortsett';
+    document.getElementById('spill-btn').onclick = spillAv;
+  }
+
+  function stoppAvspilling() {
+    avspiller = false;
+    clearTimeout(avspTimer);
+    avspIdx   = 0;
+    oppdaterScrub(0);
+    document.getElementById('spill-btn').textContent = '▶ Spill av';
+    document.getElementById('spill-btn').onclick = spillAv;
+  }
+
+  function scrubTil(idx) {
+    avspIdx = parseInt(idx);
+    oppdaterScrub(avspIdx);
+  }
+
+  function oppdaterScrub(idx) {
+    const rows = aktivOkt?.data;
+    if (!rows || !rows[idx]) return;
+    document.getElementById('scrub').value = idx;
+    document.getElementById('time-lbl').textContent =
+      msTilTid(rows[idx].t) + ' / ' + msTilTid(rows[rows.length-1].t);
+  }
+
+  lastListe();
+</script>
+</body>
+</html>
