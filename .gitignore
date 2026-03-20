@@ -1,0 +1,6 @@
+﻿node_modules/
+package-lock.json
+package.json
+main.js
+SensorDashboard.html
+Hall_plus_Pot_kode/
